@@ -336,6 +336,11 @@ All notable changes to CuratorKIT are documented here. The format follows
   `evol_prompt_template`, `multiturn_prompt_template` (`single_call`), and the adversarial
   templates were already always honored regardless of context and needed no change.
 
+### Fixed
+
+- With MinHash deduplication, `dedup_stats` in the manifest and dataset card now includes the exact duplicates
+  removed before it. It reported only the near-duplicate pass.
+
 ## Unreleased (draft "1.0.0" — never published)
 
 First public release.

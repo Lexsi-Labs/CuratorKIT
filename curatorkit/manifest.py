@@ -129,23 +129,21 @@ def _file_sha256(path: Path) -> str:
 def _extract_dedup_stats(
     samples: list[DataSample],
 ) -> tuple[dict[str, object], float | None]:
-    """Pull dedup stats from the most recent MinHashDeduplicator provenance record."""
+    """Pull dedup stats from the latest Exact and MinHash deduplicator provenance records."""
     stats: dict[str, object] = {}
     threshold = None
 
     for sample in samples:
         for rec in reversed(sample.provenance_chain):
-            if rec.step_name == "MinHashDeduplicator":
-                notes = rec.notes
-                stats = {
-                    "near_duplicates_removed": notes.get("near_duplicates_removed"),
-                    "surviving_count": notes.get("surviving_count"),
-                }
+            notes = rec.notes
+            if rec.step_name == "MinHashDeduplicator" and "near_duplicates_removed" not in stats:
+                stats["near_duplicates_removed"] = notes.get("near_duplicates_removed")
+                stats["surviving_count"] = notes.get("surviving_count")
                 threshold = notes.get("minhash_threshold")
-                return stats, threshold
-            if rec.step_name == "ExactDeduplicator":
-                notes = rec.notes
+            elif rec.step_name == "ExactDeduplicator" and "exact_duplicates_removed" not in stats:
                 stats["exact_duplicates_removed"] = notes.get("exact_duplicates_removed")
+        if stats:
+            break
 
     return stats, threshold
 
