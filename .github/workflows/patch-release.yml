@@ -1,9 +1,8 @@
 name: Automated patch release
 
 on:
-  pull_request_target:
+  push:
     branches: [main]
-    types: [closed]
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +22,7 @@ jobs:
     # inherits the workflow, and there the release job (which rewrites the version
     # files, pushes the commit and tag to main, and publishes to PyPI) must not run.
     # Skipping `plan` skips `release`, which is gated on its output.
-    if: github.repository == 'Lexsi-Labs/CuratorKIT' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.pull_request.merged == true)
+    if: github.repository == 'Lexsi-Labs/CuratorKIT' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event_name == 'push')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -40,7 +39,7 @@ jobs:
       - name: Check out the trusted merged source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          # Fixed ref, not an event value: this job runs on pull_request_target and
+          # Fixed ref, not an event value: this job runs on push to main and
           # workflow_dispatch, where PR and dispatch inputs are attacker-influenced.
           # Merged PRs always land on main, and the plan below already handles main
           # having moved on (it compares the tip with the latest release commit).
@@ -64,7 +63,7 @@ jobs:
           trigger=dispatch
           requested_version=
 
-          if [[ "$EVENT_NAME" == "pull_request_target" ]]; then
+          if [[ "$EVENT_NAME" == "push" ]]; then
             trigger=normal
           fi
 
