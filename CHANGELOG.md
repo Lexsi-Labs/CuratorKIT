@@ -40,6 +40,7 @@ All notable changes to CuratorKIT are documented here. The format follows
   (#57).
 
 ### Added
+- `FidelityGate` (`curatorkit.gates.fidelity`, `CuratorConfig.fidelity_threshold`, YAML `type: fidelity`) (#58): checks whether translated or paraphrased samples preserve the meaning of a source column (`fidelity_source_field`). Supports pure-Python chrF scoring (`chrf_score`, 0.0–1.0) directly or against a pre-computed `fidelity_back_translation_field` without any LLM or extra dependency, LLM back-translation + chrF (`fidelity_mode="back_translate"`), direct bilingual LLM judging (`fidelity_mode="judge"`), custom `scorer=` / `back_translator=` callables, and `fidelity_reject_identical=True` to reject unedited copy-throughs.
 - `BaseLLM` waits as long as the provider asks before a retry (#54). A `retry_after` attribute on
   the error, or the response headers `retry-after-ms`, `retry-after` (seconds or an HTTP date)
   and, on a 429, `x-ratelimit-reset-requests`, set the delay, capped by the new `retry_after_max`

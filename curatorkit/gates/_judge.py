@@ -1,4 +1,4 @@
-"""Shared handling for LLM-judge failures in HallucinationGate and RewardGate."""
+"""Shared handling for LLM-judge failures in HallucinationGate, RewardGate, and FidelityGate."""
 
 from __future__ import annotations
 

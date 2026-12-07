@@ -43,6 +43,7 @@ def __getattr__(name: str):
         "ChainOfThoughtTask": "curatorkit.generators.cot_generator",
         "HallucinationGate": "curatorkit.gates.hallucination",
         "RewardGate": "curatorkit.gates.reward",
+        "FidelityGate": "curatorkit.gates.fidelity",
         "DiversityGate": "curatorkit.gates.diversity",
         "EmbeddingDeduplicator": "curatorkit.normalizers.embedding_dedup",
     }

@@ -5,8 +5,9 @@ Quality gates run after generation (or after cleaning, for non-generation pipeli
 Gates are optional and additive. Configure any combination. The execution order is fixed:
 
 ```
-[Generation] → HallucinationGate → RewardGate → DiversityGate → [Exporters]
+[Generation] → HallucinationGate → RewardGate → FidelityGate → DiversityGate → [Exporters]
 ```
+*(When `generation_task` is set and `fidelity_source_field != "input"`, `FidelityGate` runs before generation on the seed dataset so metadata-backed source columns are checked before generation.)*
 
 ---
 
@@ -126,6 +127,39 @@ Both conditions must hold to pass.
 
 ---
 
+## FidelityGate
+
+Verifies that translated or paraphrased samples preserve the meaning of a source column (`metadata[source_field]` or a `DataSample` text field). Only runs when `fidelity_threshold` is set.
+
+Two zero-LLM paths and two LLM paths are supported via `fidelity_mode`:
+
+- **`"chrf"` (zero dependencies):** computes character n-gram F-score (chrF in `0.0–1.0`, e.g. `0.35` = chrF 35) against `fidelity_back_translation_field` when set, or directly against the target text for same-language paraphrases. Set `fidelity_reject_identical=True` to reject verbatim copy-throughs.
+- **`"back_translate"`:** asks an LLM (or `back_translator=` callable) to translate the candidate back into `fidelity_source_language`, then scores chrF against the source column.
+- **`"judge"`:** asks a bilingual LLM judge to rate semantic equivalence (`"fidelity_score"` in `0.0–1.0`).
+- **`"auto"` (default):** when configuring `FidelityGate(...)` directly in Python, selects `scorer=` → `fidelity_back_translation_field` (chrF) → `back_translator=` → `llm` (`"judge"`) → direct chrF. (`scorer=` and `back_translator=` are `FidelityGate(...)` constructor arguments; in `CuratorConfig` / YAML, setting `fidelity_back_translation_field` keeps `llm=None` unless `fidelity_llm` or `fidelity_mode="back_translate"` is set.)
+
+```python
+# Zero-LLM check against a pre-computed back-translation column (e.g. chrF >= 35)
+CuratorConfig(
+    fidelity_threshold              = 0.35,
+    fidelity_source_field           = "source_question",
+    fidelity_back_translation_field = "back_translation",
+)
+
+# LLM back-translation + chrF
+CuratorConfig(
+    fidelity_threshold       = 0.35,
+    fidelity_source_field    = "source_question",
+    fidelity_mode            = "back_translate",
+    fidelity_source_language = "English",
+    judge_llm_model          = "openai/gpt-4o-mini",
+)
+```
+
+**Rejection reasons:** `fidelity_gate_failed:{score:.2f}`, `fidelity_gate:identical_to_source`, `fidelity_gate:empty_target`, `fidelity_gate:no_source_text` / `fidelity_gate:no_back_translation` (when `fidelity_skip_if_no_source=False`), `judge_error:{ExceptionType}`.
+
+---
+
 ## DiversityGate
 
 Filters samples that are too semantically similar to already-accepted samples in the batch. Uses sentence-transformer embeddings + cosine similarity. Requires `pip install "curatorkit[embedding]"`.
@@ -169,7 +203,7 @@ CuratorConfig(
 
 ## Combining gates
 
-All three gates can run together. Each one's rejects are independent — a sample that fails HallucinationGate never reaches RewardGate. Read per-gate counts in `result.stage_counts`:
+All four quality gates can run together. Each one's rejects are independent — a sample that fails HallucinationGate never reaches RewardGate. Read per-gate counts in `result.stage_counts`:
 
 ```python
 result.stage_counts["HallucinationGate"]
@@ -196,7 +230,11 @@ result.stage_counts["DiversityGate"]
 | `dpo_pair_failed:chosen_below_threshold:{score}` | Reward | Enable refiner; chosen response too weak |
 | `dpo_pair_failed:rejected_above_threshold:{score}` | Reward | Generation contrast too small; fix in generation config |
 | `diversity_gate:too_similar:{similarity}` | Diversity | Raise `diversity_threshold` or reduce `num_questions` |
-| `judge_error:{ExceptionType}` | Hallucination, Reward | Judge call failed or returned no parseable score. Check the judge key/endpoint, raise `judge_llm_max_tokens`, or use a stronger judge. `judge_on_error="pass"` keeps these samples instead. Not sent to the probe or refiner. |
+| `fidelity_gate_failed:{score}` | Fidelity | Lower `fidelity_threshold`, improve translation quality, or check `fidelity_source_field` |
+| `fidelity_gate:identical_to_source` | Fidelity | Disable `fidelity_reject_identical` if exact copies are intentional |
+| `fidelity_gate:empty_target` | Fidelity | Check `fidelity_target_field` or ensure translated fields are populated |
+| `fidelity_gate:no_source_text` / `fidelity_gate:no_back_translation` | Fidelity | Set `fidelity_source_field` / `fidelity_back_translation_field` or `fidelity_skip_if_no_source=True` |
+| `judge_error:{ExceptionType}` | Hallucination, Reward, Fidelity | Judge call failed or returned no parseable score. Check the judge key/endpoint, raise `judge_llm_max_tokens`, or use a stronger judge. `judge_on_error="pass"` keeps these samples instead. Not sent to the probe or refiner. |
 
 ---
 

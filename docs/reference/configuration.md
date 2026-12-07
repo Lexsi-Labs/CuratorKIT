@@ -363,6 +363,19 @@ All default to `None` (built-in template used). `multiturn_mode` defaults to `"t
 
 > **Custom judge prompt templates and scoring**: `reward_prompt_template`/`hallucination_prompt_template` replace the entire prompt text, but the gate still parses one specific top-level JSON key out of the judge's response (`overall_score` / `grounding_score`) — that key is never computed by CuratorKIT, it's whatever the LLM returns. If your custom template's expected output doesn't ask for that exact key, the gate can't find it and falls back to averaging your `reward_dimensions` (if present flat in the response), which can behave very differently from what you intended. Scores come from JSON only: any other reply is rejected as `judge_error:JudgeParseError`, including prose, cut-off JSON, JSON with no requested key, and a requested key that is not a number from 0 to 1 (see `judge_on_error`). CuratorKIT warns you twice if this happens: once immediately at gate construction (a cheap check of whether the key literally appears in your template text, before any LLM calls), and once after a run if fallback parsing was actually used. When writing a custom template, always include the required key explicitly in the JSON shape you ask the model for.
 | `reward_store_score` | `bool` | `True` | Write the overall reward score to each sample's `label` field (used by the reward refiner and downstream filtering) |
+| `fidelity_threshold` | `float \| None` | `None` | Enable `FidelityGate` to verify translated or paraphrased samples against a source column. Range `0.0–1.0` (`0.35` corresponds to chrF 35). `None` = gate disabled. YAML: `type: fidelity`. |
+| `fidelity_source_field` | `str` | `"source_text"` | `DataSample` field or `metadata` key holding the original source text |
+| `fidelity_target_field` | `str` | `"auto"` | Field or `metadata` key holding the translated/paraphrased text (`"auto"` selects by `task_type`) |
+| `fidelity_back_translation_field` | `str \| None` | `None` | Optional field or `metadata` key with a pre-computed back-translation; scored against `fidelity_source_field` with chrF without any LLM call (to use an LLM fallback for rows missing this column, set `fidelity_llm` or `fidelity_mode="back_translate"`) |
+| `fidelity_mode` | `str` | `"auto"` | Scoring mode: `"auto"`, `"chrf"`, `"back_translate"`, or `"judge"` |
+| `fidelity_source_language` | `str` | `"English"` | Source language name used by `"back_translate"` and `"judge"` prompts |
+| `fidelity_target_language` | `str \| None` | `None` | Optional target language name included in `"judge"` prompts |
+| `fidelity_skip_if_no_source` | `bool` | `True` | Pass samples missing `fidelity_source_field` (or missing `fidelity_back_translation_field` when no LLM fallback is configured) with a `skipped` provenance note; `False` rejects them |
+| `fidelity_reject_identical` | `bool` | `False` | Reject samples whose whitespace-normalised target text is identical to `fidelity_source_field` (useful for rewording/paraphrase checks) |
+| `fidelity_store_score` | `bool` | `False` | Write the fidelity score to `sample.label` when `sample.label` is `None` |
+| `fidelity_prompt_template` | `str \| None` | `None` | Custom fidelity judge prompt. Required variables: `{source_text}`, `{target_text}`. Expected JSON output must include `"fidelity_score": 0.XX`. |
+| `fidelity_back_translate_prompt_template` | `str \| None` | `None` | Custom back-translation prompt. Required variables: `{target_text}`, `{source_language}`. |
+| `fidelity_llm` | `LLMOverride \| dict` | `{}` | Gate-specific LLM override (model, temperature, concurrency, etc.) for `FidelityGate` |
 | `diversity_threshold` | `float \| None` | `None` | Enable DiversityGate. Samples with cosine similarity above this to any accepted sample are rejected. Range 0.0–1.0. `None` = gate disabled. |
 
 ---
