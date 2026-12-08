@@ -9,7 +9,7 @@ Mirrors the TRL / Unsloth trainer pattern:
 
 LLM-powered features:
     - Synthetic generation (qa, preference, grpo, multiturn, evol, cot)
-    - Quality gates (hallucination, reward, diversity)
+    - Quality gates (hallucination, reward, fidelity, diversity)
     - Cross-run embedding deduplication
     - Async pipeline execution via curator.run_async()
 
@@ -110,6 +110,7 @@ class LLMOverride:
 _ROLE_DEFAULT_LLM_PARAMS: dict[str, dict[str, float | int | None]] = {
     "hallucination": {"temperature": 0.1, "max_tokens": 512},
     "reward": {"temperature": 0.1, "max_tokens": 512},
+    "fidelity": {"temperature": 0.0, "max_tokens": 512},
     "toxicity": {"temperature": 0.1, "max_tokens": 200},
     "grpo_scoring": {"temperature": 0.1, "max_tokens": 256},
     "probe": {"temperature": None, "max_tokens": 512},
@@ -318,6 +319,7 @@ class CuratorConfig:
     # ── Task-level — Judging ────────────────────────────────────────────────
     hallucination_llm: LLMOverride = field(default_factory=LLMOverride)
     reward_llm: LLMOverride = field(default_factory=LLMOverride)
+    fidelity_llm: LLMOverride = field(default_factory=LLMOverride)
     grpo_scoring_llm: LLMOverride = field(default_factory=LLMOverride)
     toxicity_llm: LLMOverride = field(default_factory=LLMOverride)
 
@@ -381,6 +383,18 @@ class CuratorConfig:
     )
     reward_prompt_template: str | None = None  # custom UltraFeedback judge prompt
     reward_store_score: bool = True  # write overall_score to DataSample.label
+    fidelity_threshold: float | None = None
+    fidelity_source_field: str = "source_text"
+    fidelity_target_field: str = "auto"
+    fidelity_back_translation_field: str | None = None
+    fidelity_mode: str = "auto"
+    fidelity_source_language: str = "English"
+    fidelity_target_language: str | None = None
+    fidelity_prompt_template: str | None = None
+    fidelity_back_translate_prompt_template: str | None = None
+    fidelity_skip_if_no_source: bool = True
+    fidelity_reject_identical: bool = False
+    fidelity_store_score: bool = False
     diversity_threshold: float | None = None
 
     # ── Inline recovery ──────────────────────────────────────────────────────
@@ -512,14 +526,24 @@ class CuratorConfig:
     _OVERRIDE_FIELDS: tuple = (
         "generator_llm", "judge_llm",
         "probe_llm", "refiner_llm",
-        "hallucination_llm", "reward_llm", "grpo_scoring_llm", "toxicity_llm",
+        "hallucination_llm", "reward_llm", "fidelity_llm", "grpo_scoring_llm", "toxicity_llm",
     )
 
     def __post_init__(self) -> None:
+        from curatorkit.gates.fidelity import FIDELITY_MODES
+
         for f in self._OVERRIDE_FIELDS:
             val = getattr(self, f)
             if isinstance(val, dict):
                 setattr(self, f, LLMOverride(**val))
+        if self.fidelity_mode not in FIDELITY_MODES:
+            raise ValueError(
+                f"fidelity_mode must be one of {FIDELITY_MODES}, got {self.fidelity_mode!r}"
+            )
+        if self.fidelity_threshold is not None and not 0.0 <= self.fidelity_threshold <= 1.0:
+            raise ValueError(
+                f"fidelity_threshold must be between 0.0 and 1.0, got {self.fidelity_threshold!r}"
+            )
 
     def _resolve(self, task_llm: LLMOverride, role: str) -> LLMOverride:
         """Cascade: task → role (generator_llm / judge_llm) → global llm_* fields.
@@ -1159,6 +1183,11 @@ class Curator:
                 )
             )
 
+        if cfg.fidelity_threshold is not None and (
+            cfg.generation_task and cfg.fidelity_source_field != "input"
+        ):
+            steps.append(self._build_fidelity_gate())
+
         # ═════════════════════════════════════════════════════════════════════
         # Generation task
         # ═════════════════════════════════════════════════════════════════════
@@ -1241,6 +1270,11 @@ class Curator:
                     instruction_refine_template=cfg.reward_instruction_refine_template,
                     concurrency=self._resolve_role_concurrency(cfg.refiner_llm, cfg.generator_llm, 32),
                 )
+
+        if cfg.fidelity_threshold is not None and not (
+            cfg.generation_task and cfg.fidelity_source_field != "input"
+        ):
+            steps.append(self._build_fidelity_gate())
 
         if cfg.diversity_threshold is not None:
             from curatorkit.gates.diversity import DiversityGate
@@ -1456,6 +1490,45 @@ class Curator:
 
     def _build_reward_backend(self, task_llm: LLMOverride):
         return self._build_role_judge_backend(task_llm, "reward")
+
+    def _build_fidelity_backend(self, task_llm: LLMOverride):
+        return self._build_role_judge_backend(task_llm, "fidelity")
+
+    def _build_fidelity_gate(self):
+        from curatorkit.gates.fidelity import FidelityGate
+
+        cfg = self.config
+        assert cfg.fidelity_threshold is not None
+        _want_llm = cfg.fidelity_mode in ("judge", "back_translate") or (
+            cfg.fidelity_mode == "auto"
+            and (bool(cfg.fidelity_llm.model) or not cfg.fidelity_back_translation_field)
+        )
+        _fid_llm = (
+            self._build_fidelity_backend(cfg.fidelity_llm)
+            if _want_llm and (cfg.fidelity_llm.model or cfg._any_judge_model())
+            else None
+        )
+        return FidelityGate(
+            threshold=cfg.fidelity_threshold,
+            source_field=cfg.fidelity_source_field,
+            target_field=cfg.fidelity_target_field,
+            back_translation_field=cfg.fidelity_back_translation_field,
+            mode=cfg.fidelity_mode,  # type: ignore[arg-type]
+            llm=_fid_llm,
+            source_language=cfg.fidelity_source_language,
+            target_language=cfg.fidelity_target_language,
+            prompt_template=cfg.fidelity_prompt_template,
+            back_translate_prompt_template=cfg.fidelity_back_translate_prompt_template,
+            skip_if_no_source=cfg.fidelity_skip_if_no_source,
+            reject_identical=cfg.fidelity_reject_identical,
+            store_score_in_label=cfg.fidelity_store_score,
+            concurrency=self._resolve_role_concurrency(
+                cfg.fidelity_llm,
+                cfg.judge_llm,
+                cfg.judge_concurrency or cfg.llm_concurrency,
+            ),
+            on_judge_error=cfg.judge_on_error,
+        )
 
     def _build_toxicity_backend(self, task_llm: LLMOverride):
         return self._build_role_judge_backend(task_llm, "toxicity")

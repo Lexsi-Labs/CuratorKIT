@@ -8,7 +8,7 @@ Covers the full pipeline surface:
   - Readers (jsonl, json, csv, parquet, huggingface, pdf)
   - LLM configuration (model, temperature, concurrency, etc.)
   - Generation task configuration (qa, preference, grpo, multiturn, evol, cot, adversarial)
-  - Quality gate configurations (schema, hallucination, reward, diversity, secrets, toxicity)
+  - Quality gate configurations (schema, hallucination, reward, fidelity, diversity, secrets, toxicity)
   - Normalizers (dedup, cleaning, sampling, PII pseudonymisation)
   - Exporters and the diagnostic probe
 """
@@ -281,19 +281,29 @@ class GenerationConfig(BaseModel):
 class GateConfig(BaseModel):
     """One quality gate in the pipeline YAML (`gates:` list).
 
-    `type` selects the gate: "schema", "hallucination", "reward",
+    `type` selects the gate: "schema", "hallucination", "reward", "fidelity",
     "diversity", "secrets", "toxicity", or "guard". Prefixed field groups apply only
-    to the matching gate type (`hallucination_*`, `reward_*`, `secrets_*`,
-    `toxicity_*`, `guard_*`; the embedding/similarity fields belong to the diversity
-    gate, and `required_fields`/`min_tokens`/`max_tokens` to the schema
+    to the matching gate type (`hallucination_*`, `reward_*`, `fidelity_*`,
+    `secrets_*`, `toxicity_*`, `guard_*`; the embedding/similarity fields belong to
+    the diversity gate, and `required_fields`/`min_tokens`/`max_tokens` to the schema
     gate) — fields for other types are ignored.
 
-    The hallucination and reward gates call an LLM judge; they use the
-    pipeline's global `llm:` config unless overridden via
-    `hallucination_llm_model` / `reward_llm_model`.
+    The hallucination, reward, and fidelity (when in LLM judge/back-translate mode)
+    gates call an LLM; they use the pipeline's global `llm:` config unless
+    overridden via `hallucination_llm_model` / `reward_llm_model` /
+    `fidelity_llm_model`.
     """
 
-    type: Literal["schema", "hallucination", "reward", "diversity", "secrets", "toxicity", "guard"]
+    type: Literal[
+        "schema",
+        "hallucination",
+        "reward",
+        "fidelity",
+        "diversity",
+        "secrets",
+        "toxicity",
+        "guard",
+    ]
 
     # ---- Schema gate ----
     required_fields: list[str] = Field(default_factory=lambda: ["instruction", "output"])
@@ -319,8 +329,24 @@ class GateConfig(BaseModel):
     reward_llm: LLMOverrideConfig | None = None  # full sampling-param override
     reward_prompt_template: str | None = None
 
-    # ---- Hallucination + reward gates: judge call fails / output unparseable ----
+    # ---- Hallucination + reward + fidelity gates: judge call fails / output unparseable ----
     on_judge_error: Literal["reject", "pass"] = "reject"
+
+    # ---- Fidelity gate ----
+    fidelity_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
+    fidelity_source_field: str = "source_text"
+    fidelity_target_field: str = "auto"
+    fidelity_back_translation_field: str | None = None
+    fidelity_mode: Literal["auto", "chrf", "back_translate", "judge"] = "auto"
+    fidelity_source_language: str = "English"
+    fidelity_target_language: str | None = None
+    fidelity_skip_if_no_source: bool = True
+    fidelity_reject_identical: bool = False
+    fidelity_store_score: bool = False
+    fidelity_llm_model: str | None = None
+    fidelity_llm: LLMOverrideConfig | None = None
+    fidelity_prompt_template: str | None = None
+    fidelity_back_translate_prompt_template: str | None = None
 
     # ---- Reward refiner (post-gate recovery) ----
     enable_reward_refiner: bool = False

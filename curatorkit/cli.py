@@ -296,6 +296,11 @@ def _print_dry_run_plan(config: object, output_dir: Path) -> None:
                 f"  {step_num}. Gate: reward (threshold={g.reward_threshold}, "
                 f"dims={g.reward_dimensions})"
             )
+        elif g.type == "fidelity":
+            typer.echo(
+                f"  {step_num}. Gate: fidelity (threshold={g.fidelity_threshold}, "
+                f"mode={g.fidelity_mode}, source_field={g.fidelity_source_field})"
+            )
         elif g.type == "diversity":
             typer.echo(
                 f"  {step_num}. Gate: diversity (threshold={g.similarity_threshold}, "
@@ -847,6 +852,65 @@ def _build_steps(config: object, verbose: bool, include_exporters: bool = True) 
                     concurrency=_resolve_concurrency(g.refiner_llm, config, role="generation", default=32),
                 )
             steps.append(reward_gate)
+        elif g.type == "fidelity":
+            from curatorkit.curator import _ROLE_DEFAULT_LLM_PARAMS
+            from curatorkit.gates.fidelity import FidelityGate
+
+            if g.fidelity_llm is not None:
+                _fid_override = (
+                    g.fidelity_llm.model_copy(update={"model": g.fidelity_llm_model})
+                    if not g.fidelity_llm.model and g.fidelity_llm_model
+                    else g.fidelity_llm
+                )
+            else:
+                _fid_override = g.fidelity_llm_model
+            _has_explicit_fid_model = bool(
+                (g.fidelity_llm and g.fidelity_llm.model) or g.fidelity_llm_model
+            )
+            _has_fid_model = bool(
+                _has_explicit_fid_model
+                or (config.judge_llm and config.judge_llm.model)
+                or (config.generator_llm and config.generator_llm.model)
+                or (config.llm and config.llm.model)
+            )
+            _want_llm = g.fidelity_mode in ("judge", "back_translate") or (
+                g.fidelity_mode == "auto"
+                and (_has_explicit_fid_model or not g.fidelity_back_translation_field)
+            )
+            _fid_llm = (
+                _build_llm(
+                    _fid_override,
+                    config,
+                    role="judging",
+                    role_defaults=_ROLE_DEFAULT_LLM_PARAMS["fidelity"],
+                )
+                if _want_llm and _has_fid_model
+                else None
+            )
+            steps.append(
+                FidelityGate(
+                    threshold=g.fidelity_threshold,
+                    source_field=g.fidelity_source_field,
+                    target_field=g.fidelity_target_field,
+                    back_translation_field=g.fidelity_back_translation_field,
+                    mode=g.fidelity_mode,
+                    llm=_fid_llm,
+                    source_language=g.fidelity_source_language,
+                    target_language=g.fidelity_target_language,
+                    prompt_template=g.fidelity_prompt_template,
+                    back_translate_prompt_template=g.fidelity_back_translate_prompt_template,
+                    skip_if_no_source=g.fidelity_skip_if_no_source,
+                    reject_identical=g.fidelity_reject_identical,
+                    store_score_in_label=g.fidelity_store_score,
+                    concurrency=_resolve_concurrency(
+                        _fid_override,
+                        config,
+                        role="judging",
+                        default=config.llm.concurrency if config.llm else 16,
+                    ),
+                    on_judge_error=g.on_judge_error,
+                )
+            )
         elif g.type == "diversity":
             from curatorkit.gates.diversity import DiversityGate
 
