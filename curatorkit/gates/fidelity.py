@@ -21,7 +21,6 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from tqdm import tqdm
-from tqdm.asyncio import tqdm as atqdm
 
 from curatorkit.gates._judge import (
     check_on_judge_error,
@@ -722,31 +721,49 @@ class FidelityGate(BaseGate):
                 stacklevel=3,
             )
 
-    def run(self, samples: list[DataSample]) -> tuple[list[DataSample], list[RejectedSample]]:
-        """Evaluate fidelity for all samples synchronously using thread pooling for I/O."""
-        if not samples:
-            return [], []
-
+    def _collect_outcomes(
+        self,
+        total: int,
+        results: list[tuple[DataSample | None, RejectedSample | None] | None],
+    ) -> tuple[list[DataSample], list[RejectedSample]]:
         passed: list[DataSample] = []
         rejected: list[RejectedSample] = []
-        cfg_hash = self._config_hash()
-        ts = datetime.now(UTC).replace(tzinfo=None)
+        for outcome in results:
+            assert outcome is not None
+            p, r = outcome
+            if p is not None:
+                passed.append(p)
+            if r is not None:
+                rejected.append(r)
+        warn_judge_errors("FidelityGate", passed, rejected)
+        self._warn_if_all_skipped(total, passed)
+        return passed, rejected
 
-        if not self._uses_io():
-            for sample in tqdm(
-                samples, desc="FidelityGate", unit="sample", disable=len(samples) <= 1
-            ):
-                p, r = self._run_one(sample, cfg_hash, ts)
-                if p is not None:
-                    passed.append(p)
-                if r is not None:
-                    rejected.append(r)
-            self._warn_if_all_skipped(len(samples), passed)
-            return passed, rejected
+    def _io_chunk_size(self, total: int) -> int:
+        return min(max(self.concurrency * 4, 128), total)
 
-        results: dict[int, tuple[DataSample | None, RejectedSample | None]] = {}
-        window = max(self.concurrency * 4, 128)
-        chunk_size = min(window, len(samples))
+    @staticmethod
+    def _advance_pbar(
+        pbar: tqdm[Any],
+        passed_sample: DataSample | None,
+        n_passed: int,
+        n_rejected: int,
+    ) -> tuple[int, int]:
+        if passed_sample is not None:
+            n_passed += 1
+        else:
+            n_rejected += 1
+        pbar.set_postfix(passed=n_passed, rejected=n_rejected)
+        pbar.update(1)
+        return n_passed, n_rejected
+
+    def _run_io_sync(
+        self, samples: list[DataSample], cfg_hash: str, ts: datetime
+    ) -> tuple[list[DataSample], list[RejectedSample]]:
+        results: list[tuple[DataSample | None, RejectedSample | None] | None] = [None] * len(
+            samples
+        )
+        chunk_size = self._io_chunk_size(len(samples))
 
         with ThreadPoolExecutor(max_workers=self.concurrency) as pool:
             with tqdm(
@@ -766,28 +783,38 @@ class FidelityGate(BaseGate):
                         idx = futures[future]
                         p, r = future.result()
                         results[idx] = (p, r)
-                        if p is not None:
-                            n_passed += 1
-                        else:
-                            n_rejected += 1
-                        pbar.set_postfix(passed=n_passed, rejected=n_rejected)
-                        pbar.update(1)
+                        n_passed, n_rejected = self._advance_pbar(pbar, p, n_passed, n_rejected)
 
-        for i in range(len(samples)):
-            p, r = results[i]
-            if p is not None:
-                passed.append(p)
-            if r is not None:
-                rejected.append(r)
+        return self._collect_outcomes(len(samples), results)
 
-        warn_judge_errors("FidelityGate", passed, rejected)
-        self._warn_if_all_skipped(len(samples), passed)
-        return passed, rejected
+    def run(self, samples: list[DataSample]) -> tuple[list[DataSample], list[RejectedSample]]:
+        """Evaluate fidelity for all samples synchronously using thread pooling for I/O."""
+        if not samples:
+            return [], []
+
+        cfg_hash = self._config_hash()
+        ts = datetime.now(UTC).replace(tzinfo=None)
+
+        if not self._uses_io():
+            passed: list[DataSample] = []
+            rejected: list[RejectedSample] = []
+            for sample in tqdm(
+                samples, desc="FidelityGate", unit="sample", disable=len(samples) <= 1
+            ):
+                p, r = self._run_one(sample, cfg_hash, ts)
+                if p is not None:
+                    passed.append(p)
+                if r is not None:
+                    rejected.append(r)
+            self._warn_if_all_skipped(len(samples), passed)
+            return passed, rejected
+
+        return self._run_io_sync(samples, cfg_hash, ts)
 
     async def run_async(
         self, samples: list[DataSample]
     ) -> tuple[list[DataSample], list[RejectedSample]]:
-        """Evaluate fidelity for all samples asynchronously with semaphore-bounded concurrency."""
+        """Evaluate fidelity for all samples asynchronously with bounded-window task dispatch."""
         if not samples:
             return [], []
 
@@ -797,16 +824,44 @@ class FidelityGate(BaseGate):
         cfg_hash = self._config_hash()
         ts = datetime.now(UTC).replace(tzinfo=None)
         sem = asyncio.Semaphore(self.concurrency)
+        chunk_size = self._io_chunk_size(len(samples))
+        results: list[tuple[DataSample | None, RejectedSample | None] | None] = [None] * len(
+            samples
+        )
 
-        outcomes = await atqdm.gather(
-            *[self._run_one_async(s, cfg_hash, ts, sem) for s in samples],
+        with tqdm(
+            total=len(samples),
             desc="FidelityGate",
             unit="sample",
             disable=len(samples) <= 1,
-        )
+        ) as pbar:
+            n_passed = n_rejected = 0
+            for chunk_start in range(0, len(samples), chunk_size):
+                chunk = samples[chunk_start : chunk_start + chunk_size]
+                pending_map: dict[
+                    asyncio.Task[tuple[DataSample | None, RejectedSample | None]], int
+                ] = {
+                    asyncio.create_task(self._run_one_async(s, cfg_hash, ts, sem)): chunk_start + j
+                    for j, s in enumerate(chunk)
+                }
+                pending: set[asyncio.Task[tuple[DataSample | None, RejectedSample | None]]] = set(
+                    pending_map
+                )
+                try:
+                    while pending:
+                        done, pending = await asyncio.wait(
+                            pending, return_when=asyncio.FIRST_COMPLETED
+                        )
+                        for task in done:
+                            idx = pending_map.pop(task)
+                            p, r = task.result()
+                            results[idx] = (p, r)
+                            n_passed, n_rejected = self._advance_pbar(pbar, p, n_passed, n_rejected)
+                except BaseException:
+                    for task in pending:
+                        task.cancel()
+                    if pending:
+                        await asyncio.gather(*pending, return_exceptions=True)
+                    raise
 
-        passed = [p for p, _ in outcomes if p is not None]
-        rejected = [r for _, r in outcomes if r is not None]
-        warn_judge_errors("FidelityGate", passed, rejected)
-        self._warn_if_all_skipped(len(samples), passed)
-        return passed, rejected
+        return self._collect_outcomes(len(samples), results)

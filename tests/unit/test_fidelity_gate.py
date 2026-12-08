@@ -567,3 +567,114 @@ exporters:
     ).run([dup, dup])
     assert len(p_dup) == 2 and not r_dup
 
+
+async def test_run_async_chunks_tasks_preserves_order_and_bounds_memory():
+    import tracemalloc
+
+    # 1. Active tasks per chunk stay capped at max(concurrency * 4, 128) and preserve order.
+    in_flight = 0
+    max_in_flight = 0
+
+    class _SlowOrderedLLM(BaseLLM):
+        def __init__(self) -> None:
+            super().__init__(model="fake/order", temperature=0.0, max_tokens=64, max_retries=0)
+
+        def _call(self, messages: list[dict[str, str]], **kwargs) -> LLMResponse:
+            return LLMResponse(text='{"fidelity_score": 0.9, "notes": "ok"}', model=self.model)
+
+        async def _acall(self, messages: list[dict[str, str]], **kwargs) -> LLMResponse:
+            nonlocal in_flight, max_in_flight
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            try:
+                content = messages[-1]["content"]
+                await asyncio.sleep(0.002 if "item-0" in content or "item-2" in content else 0.0)
+                return self._call(messages, **kwargs)
+            finally:
+                in_flight -= 1
+
+    gate_io = FidelityGate(
+        mode="judge",
+        llm=_SlowOrderedLLM(),
+        threshold=0.5,
+        source_field="source_text",
+        concurrency=2,
+    )
+    samples = [_sample(f"item-{i}", source_text=f"src-{i}") for i in range(300)]
+
+    orig_run_one = gate_io._run_one_async
+    live_coroutines = 0
+    max_live_coroutines = 0
+
+    async def tracked_run_one(*args, **kwargs):
+        nonlocal live_coroutines, max_live_coroutines
+        live_coroutines += 1
+        max_live_coroutines = max(max_live_coroutines, live_coroutines)
+        try:
+            return await orig_run_one(*args, **kwargs)
+        finally:
+            live_coroutines -= 1
+
+    gate_io._run_one_async = tracked_run_one  # type: ignore[method-assign]
+    passed, rejected = await gate_io.run_async(samples)
+    assert not rejected
+    assert [s.instruction for s in passed] == [f"item-{i}" for i in range(300)]
+    assert max_live_coroutines <= max(gate_io.concurrency * 4, 128)
+    assert max_in_flight <= gate_io.concurrency
+
+    # 2. Cancelling run_async mid-chunk cancels in-flight chunk tasks cleanly.
+    entered = asyncio.Event()
+    cancelled_tasks = 0
+
+    class _BlockingLLM(BaseLLM):
+        def __init__(self) -> None:
+            super().__init__(model="fake/block", temperature=0.0, max_tokens=64, max_retries=0)
+
+        def _call(self, messages: list[dict[str, str]], **kwargs) -> LLMResponse:
+            return LLMResponse(text='{"fidelity_score": 0.9}', model=self.model)
+
+        async def _acall(self, messages: list[dict[str, str]], **kwargs) -> LLMResponse:
+            nonlocal cancelled_tasks
+            entered.set()
+            try:
+                await asyncio.sleep(10)
+                return self._call(messages, **kwargs)
+            except asyncio.CancelledError:
+                cancelled_tasks += 1
+                raise
+
+    gate_cancel = FidelityGate(
+        mode="judge",
+        llm=_BlockingLLM(),
+        threshold=0.5,
+        source_field="source_text",
+        concurrency=3,
+    )
+    run_task = asyncio.create_task(
+        gate_cancel.run_async([_sample(f"c-{i}", source_text="src") for i in range(6)])
+    )
+    await entered.wait()
+    run_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run_task
+    assert cancelled_tasks >= 1
+
+    # 3. Peak transient memory above live output storage stays small across chunks.
+    base = _sample("a paraphrase", source_text="a paraphrase text")
+    many_samples = [base] * 1500
+    gate_mem = FidelityGate(
+        threshold=0.2,
+        source_field="source_text",
+        scorer=lambda s, t: 0.9,
+        concurrency=2,
+    )
+    tracemalloc.start()
+    try:
+        p_many, r_many = await gate_mem.run_async(many_samples)
+        cur_bytes, peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(p_many) == 1500 and not r_many
+    assert (peak_bytes - cur_bytes) < 2 * 1024 * 1024
+
+
