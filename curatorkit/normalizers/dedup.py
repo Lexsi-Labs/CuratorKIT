@@ -326,8 +326,10 @@ class MinHashDeduplicator(BaseNormalizer):
         from tqdm import tqdm
 
         for i, sample in enumerate(tqdm(samples, desc="MinHashDeduplicator", unit="sample")):
-            text = _sample_dedup_text(sample, self._ignore_patterns)
-            grams = _ngrams(text.lower(), self.ngram)
+            text = _sample_dedup_text(sample, self._ignore_patterns).lower()
+            grams = _ngrams(text, self.ngram)
+            if not grams and text:
+                grams = _ngrams(text, len(text))
             sig = _minhash_signature(grams, self._hash_funcs)
 
             # Collect candidate indices via band collisions
