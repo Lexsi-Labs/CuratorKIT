@@ -481,7 +481,8 @@ All three components automatically select the right fields per `task_type`. You 
 |-------------|-------------------------------|
 | `preference`, `implicit_preference` | `instruction`, `input`, `chosen`, `rejected` |
 | `grpo` | `instruction`, `input`, `responses` (each rollout scanned independently) |
-| `language_modeling`, `source_chunk` | `output` |
+| `language_modeling` | `output` |
+| `source_chunk` | `input`, `output` |
 | `prompt_only` | `instruction`, `input` |
 | `unpaired_preference` | `instruction`, `input`, `output` |
 | `conversational`, `instruction_following` | `instruction`, `input`, `output` |
