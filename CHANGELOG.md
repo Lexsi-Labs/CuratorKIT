@@ -156,6 +156,10 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- `MinHashDeduplicator` no longer collapses distinct texts shorter than the n-gram
+  length (`minhash_ngram`, default 3) into one sample. They produced no n-grams, so
+  every short sample got the same all-sentinel signature and was treated as a
+  duplicate of the first; non-empty short texts now fall back to a whole-text n-gram.
 - `ToxicityGate` passed text Detoxify cannot read (Korean, Chinese and other scripts the chosen
   model was not trained on) as clean, because the classifier gives it a low score. Such a pass now
   lists the fields under `unscreened_fields` in its provenance and the run logs a warning with the
