@@ -14,6 +14,9 @@ All notable changes to CuratorKIT are documented here. The format follows
 - The GRPO gold answer (`reference` in the export) is now scrubbed by the PII, secret and
   toxicity steps like the other GRPO text.
 - The toxicity gate scores a sample's `input` field. The exporters append it to the user turn, so it was exported without being checked.
+- `SecretsGate` and `PIIPseudonymizer` scan the `input` field of `source_chunk` samples,
+  where corpus chunks are stored, as well as `output`; a secret or PII in a source chunk
+  was exported without being checked.
 
 > **On the version numbers below.** `curatorkit.__version__` and `CITATION.cff`
 > both declare **0.1.21**, the version the release pipeline publishes next; the

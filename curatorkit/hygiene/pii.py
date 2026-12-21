@@ -214,7 +214,7 @@ def _fake_for_type(entity_type: str, faker: Any) -> str:
 
 _TASK_FIELDS: dict[str, list[str]] = {
     "language_modeling": ["output"],
-    "source_chunk": ["output"],
+    "source_chunk": ["input", "output"],
     "prompt_only": ["instruction", "input"],
     "preference": ["instruction", "input", "chosen", "rejected"],
     "implicit_preference": ["instruction", "input", "chosen", "rejected"],
