@@ -75,7 +75,7 @@ class CheckpointManager:
         tmp = self._manifest_path.with_suffix(".tmp")
         with open(tmp, "w") as fh:
             json.dump(self._manifest, fh, indent=2)
-        tmp.rename(self._manifest_path)
+        tmp.replace(self._manifest_path)
 
     # ── Stage-level API ──────────────────────────────────────────────────────
 
@@ -92,7 +92,7 @@ class CheckpointManager:
         if not path.exists():
             return None
         samples: list[DataSample] = []
-        with open(path) as fh:
+        with open(path, encoding="utf-8") as fh:
             for line in fh:
                 stripped = line.strip()
                 if stripped:
@@ -103,10 +103,10 @@ class CheckpointManager:
         """Atomically serialize ``samples`` and mark ``stage_name`` as complete."""
         path = self.checkpoint_dir / f"{_slugify(stage_name)}.jsonl"
         tmp = path.with_suffix(".tmp")
-        with open(tmp, "w") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             for s in samples:
                 fh.write(s.model_dump_json() + "\n")
-        tmp.rename(path)
+        tmp.replace(path)
         if stage_name not in self._manifest["completed_stages"]:
             self._manifest["completed_stages"].append(stage_name)
         self._save_manifest()
@@ -120,17 +120,43 @@ class CheckpointManager:
         """
         return self._manifest["batch_progress"].get(stage_name, {}).get("next_start", 0)
 
+    def _committed_bytes(self, stage_name: str, batch_file: Path) -> int:
+        """Return how much of ``batch_file`` the manifest vouches for.
+
+        0 when the manifest has no progress for the stage, so batches left
+        behind by a run with a different config are ignored. Raises ValueError
+        if committed data is missing: resuming would skip those inputs.
+        """
+        progress = self._manifest["batch_progress"].get(stage_name)
+        if progress is None:
+            return 0
+        size = batch_file.stat().st_size if batch_file.exists() else 0
+        # Manifests written before "bytes" was recorded: trust the whole file.
+        committed = progress.get("bytes", size)
+        if committed > size or not batch_file.exists():
+            raise ValueError(
+                f"Checkpoint for stage {stage_name!r} is incomplete: {batch_file} has "
+                f"{size} bytes, expected at least {committed}. Delete "
+                f"{self.checkpoint_dir} to start again."
+            )
+        return committed
+
     def load_batch_results(
         self, stage_name: str
     ) -> tuple[list[DataSample], list[RejectedSample]]:
-        """Return all DataSamples and RejectedSamples written so far for ``stage_name``."""
+        """Return the samples committed so far for an in-progress ``stage_name``.
+
+        Empty once the stage is finalized; use ``load_stage`` then.
+        """
         batch_file = self.checkpoint_dir / f"{_slugify(stage_name)}_batches.jsonl"
         passed: list[DataSample] = []
         rejected: list[RejectedSample] = []
-        if not batch_file.exists():
+        remaining = self._committed_bytes(stage_name, batch_file)
+        if not remaining:
             return passed, rejected
-        with open(batch_file) as fh:
-            for line in fh:
+        with open(batch_file, "rb") as fh:
+            while remaining > 0 and (line := fh.readline(remaining)):
+                remaining -= len(line)
                 stripped = line.strip()
                 if not stripped:
                     continue
@@ -153,21 +179,33 @@ class CheckpointManager:
         ``next_start`` is the absolute index of the first sample that has NOT
         yet been processed (i.e. the next batch's starting index into the
         original input list). Updating the manifest AFTER the file write
-        ensures that a crash between the two leaves the manifest pointing at
-        the previous safe batch — the partial file write is harmless since we
-        always re-read up to the committed ``next_start``.
+        ensures that a process stopped between the two leaves the manifest at
+        the previous safe batch (one writer per directory). The manifest also records the committed file
+        size: anything after it is ignored on load and truncated here before
+        the next batch is written.
         """
         batch_file = self.checkpoint_dir / f"{_slugify(stage_name)}_batches.jsonl"
         record = {
             "passed": [json.loads(s.model_dump_json()) for s in passed],
             "rejected": [json.loads(r.model_dump_json()) for r in rejected],
         }
-        with open(batch_file, "a") as fh:
-            fh.write(json.dumps(record) + "\n")
-        if stage_name not in self._manifest["batch_progress"]:
-            self._manifest["batch_progress"][stage_name] = {}
-        self._manifest["batch_progress"][stage_name]["next_start"] = next_start
-        self._save_manifest()
+        committed = self._committed_bytes(stage_name, batch_file)
+        with open(batch_file, "ab") as fh:
+            fh.truncate(committed)
+            fh.write((json.dumps(record) + "\n").encode("utf-8"))
+        new_size = batch_file.stat().st_size
+        all_progress = self._manifest["batch_progress"]
+        previous = all_progress.get(stage_name)
+        all_progress[stage_name] = {"next_start": next_start, "bytes": new_size}
+        try:
+            self._save_manifest()
+        except BaseException:
+            # Not committed: keep memory in step with disk so a retry is safe.
+            if previous is None:
+                del all_progress[stage_name]
+            else:
+                all_progress[stage_name] = previous
+            raise
 
     def finalize_batch_stage(
         self, stage_name: str, total_passed: list[DataSample]

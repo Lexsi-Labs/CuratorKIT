@@ -15,6 +15,15 @@ All notable changes to CuratorKIT are documented here. The format follows
   toxicity steps like the other GRPO text.
 - The toxicity gate scores a sample's `input` field. The exporters append it to the user turn, so it was exported without being checked.
 
+### Fixed
+
+- Resuming from a checkpoint no longer duplicates samples when a run stopped between writing a
+  batch and saving the manifest, or when batches from a run with a different config were left
+  in the checkpoint directory.
+- Resuming now fails with a clear error if committed checkpoint data is missing, instead of
+  silently skipping those inputs.
+- Checkpointing works on Windows, where the second manifest save raised `FileExistsError`.
+
 > **On the version numbers below.** `curatorkit.__version__` and `CITATION.cff`
 > both declare **0.1.21**, the version the release pipeline publishes next; the
 > latest on PyPI is **0.1.20**. The tree had drifted -- it sat at 0.1.15 while
