@@ -207,7 +207,7 @@ config = CuratorConfig(
 )
 ```
 
-**Resolution is a 3-tier cascade** — role-specific override → mid-tier bucket → terminal default:
+**Resolution is a cascade** — role-specific override → mid-tier bucket → terminal default. For the four judging roles, a flat `judge_llm_temperature` / `judge_llm_max_tokens` set to a non-default value sits between `judge_llm` and the terminal default. A flat value equal to its default (0.1 and 512) counts as unset, so the role's own default still applies:
 
 | Role | Mid-tier bucket | Terminal default (temperature / max_tokens) |
 |------|------------------|----------------------------------------------|
