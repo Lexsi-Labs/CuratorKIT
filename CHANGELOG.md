@@ -165,7 +165,9 @@ All notable changes to CuratorKIT are documented here. The format follows
   in the checkpoint directory.
 - Resuming now fails with a clear error if committed checkpoint data is missing, instead of
   silently skipping those inputs.
-- Checkpointing works on Windows, where the second manifest save raised `FileExistsError`.
+- Saving a checkpoint no longer fails on Windows, where the second manifest save raised
+  `FileExistsError`. Checkpoint files are now read and written as UTF-8; a stage file saved earlier
+  under a non-UTF-8 locale cannot be read.
 - `OllamaBackend` reported an HTTP error from a running server (404 for an unknown model, 500,
   and so on) as "Could not connect to Ollama ... Is Ollama running?". It now raises an error
   with the status and the server's message; a refused connection still gives the connection
