@@ -168,6 +168,10 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- `OllamaBackend` reported an HTTP error from a running server (404 for an unknown model, 500,
+  and so on) as "Could not connect to Ollama ... Is Ollama running?". It now raises an error
+  with the status and the server's message; a refused connection still gives the connection
+  message.
 - `fixed` PDF chunking no longer ends with a chunk made only of words the previous chunk already
   contained. Once a window reached the end of the text, the loop still stepped forward and emitted
   the overlap again as a final short chunk.
