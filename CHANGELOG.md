@@ -168,6 +168,9 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- `fixed` PDF chunking no longer ends with a chunk made only of words the previous chunk already
+  contained. Once a window reached the end of the text, the loop still stepped forward and emitted
+  the overlap again as a final short chunk.
 - A table caption that MinerU reports before the table body is no longer lost: the PDF reader
   overwrote it when it read the body. The table text is now the body followed by its captions
   and footnotes.

@@ -233,6 +233,8 @@ class PDFChunker:
         while i < len(all_tokens):
             window = all_tokens[i : i + self.max_tokens]
             chunks.append({"text": " ".join(window), "page": 1, "heading": None})
+            if i + self.max_tokens >= len(all_tokens):
+                break  # this window reached the end; the next would repeat words already chunked
             i += stride
 
         return chunks
