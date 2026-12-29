@@ -168,6 +168,10 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- A reply from a model whose chat template opens the thinking block in the prompt, so only the
+  closing `</think>` appears in the text, is now stripped up to that tag when the tag ends its
+  line. Before, the reasoning stayed in the response and broke JSON parsing. A tag mentioned
+  mid-line is answer text and left alone.
 - `MinHashDeduplicator` no longer collapses distinct texts shorter than the n-gram
   length (`minhash_ngram`, default 3) into one sample. They produced no n-grams, so
   every short sample got the same all-sentinel signature and was treated as a
