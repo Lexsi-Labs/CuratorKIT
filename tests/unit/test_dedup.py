@@ -146,6 +146,15 @@ class TestMinHashDeduplicator:
         result = MinHashDeduplicator(threshold=0.85).run(samples)
         assert len(result) == 1
 
+    def test_texts_just_below_and_at_ngram_length_are_kept(self):
+        # Default ngram is 3: "ab" has no 3-gram, "abc" has exactly one, "abcd" contains "ab".
+        samples = [
+            DataSample(source_uri="t://", instruction=t, output="")
+            for t in ("ab", "abc", "abd", "abcd")
+        ]
+        result = MinHashDeduplicator(threshold=0.85).run(samples)
+        assert [s.instruction for s in result] == ["ab", "abc", "abd", "abcd"]
+
 
 class TestConversationalDedupText:
     """conversational samples store only the first exchange in
