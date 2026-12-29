@@ -15,7 +15,7 @@ Three components are available:
 | `ToxicityGate` | Gate (rejects) | Rejects toxic content in two stages: Stage 1 (local classifier), Stage 2 (optional LLM judge) |
 | `GuardModelGate` | Gate (rejects) | Rejects content a Hugging Face guard model (Qwen3Guard-Gen, Llama Guard) labels unsafe; reads languages Detoxify cannot |
 
-All three are **task-aware**: they automatically select the correct fields to scan or pseudonymize based on `sample.task_type` — checking `chosen`/`rejected` for preference data, `responses` for GRPO rollouts, and `output` for source chunks.
+All three are **task-aware**: they automatically select the correct fields to scan or pseudonymize based on `sample.task_type` — checking `chosen`/`rejected` for preference data, `responses` for GRPO rollouts, and `input` and `output` for source chunks.
 
 ---
 
