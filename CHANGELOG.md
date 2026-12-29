@@ -159,6 +159,7 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- Resuming a run with a GRPO, evol-instruct, multi-turn, preference or adversarial generator called the model again for every sample; the finished generation stage is now saved, so a resume skips it.
 - Resuming from a checkpoint no longer duplicates samples when a run stopped between writing a
   batch and saving the manifest, or when batches from a run with a different config were left
   in the checkpoint directory.

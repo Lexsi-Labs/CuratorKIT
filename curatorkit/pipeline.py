@@ -320,6 +320,10 @@ class Pipeline:
                     # Generation task checkpoints itself (batch-level inside
                     # run_async, stage-level via finalize_batch_stage at the end).
                     samples = await step.run_async(samples)  # type: ignore[union-attr]
+                    if ckpt and not ckpt.is_stage_complete(stage_key):
+                        # Tasks with their own run_async (grpo, evol, multiturn, preference,
+                        # adversarial) do not save the stage so a resume skips them.
+                        ckpt.finalize_batch_stage(stage_key, samples)
                     gen_rejected = step.flush_rejected()  # type: ignore[union-attr]
                     all_rejected.extend(gen_rejected)
                     stage_counts[name] = {
