@@ -35,7 +35,9 @@ _THINK_RE = re.compile(r"<think>(.*?)</think>\s*", re.DOTALL)
 # sentence, is answer text and the reply is kept unchanged.
 # This is a text heuristic: a mention of the tag that ends its own line is still
 # stripped.
-_THINK_CLOSE_ONLY_RE = re.compile(r"\A((?:(?!<think>).)*?)</think>[ \t]*(?:\n|\Z)\s*", re.DOTALL)
+_THINK_CLOSE_ONLY_RE = re.compile(
+    r"\A((?:(?!<think>|</think>).)*)</think>[ \t\r]*(?:\n|\Z)\s*", re.DOTALL
+)
 
 
 def _ensure_litellm() -> Any:

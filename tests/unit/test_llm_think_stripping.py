@@ -26,6 +26,11 @@ def post():
         ("answer first <think>late</think> tail", "answer first tail"),
         # LFM2.5 shape: reasoning, then the closing tag ending its line.
         ('The user wants JSON.\n</think>\n\n{"a": 1}', '{"a": 1}'),
+        # CRLF line ending after the closing tag.
+        ('The user wants JSON.\r\n</think>\r\n{"a": 1}', '{"a": 1}'),
+        ("plan</think>\r\nans", "ans"),
+        # A mid-line tag is answer text even when a later tag ends a line.
+        ("r1 </think> mid\nr2</think>\nans", "r1 </think> mid\nr2</think>\nans"),
         # A mention of the tag mid-line is answer text, not a thinking block.
         (
             '{"text": "close the block with </think> then answer"}',
