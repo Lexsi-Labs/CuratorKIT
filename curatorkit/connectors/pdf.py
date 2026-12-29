@@ -622,7 +622,7 @@ class PDFReader(BaseReader):
                             caption = merge_para_with_text(sub).strip()
                             if caption:
                                 captions.append(caption)
-                    # Joined after the loop: a caption above the table comes before the body
+                    # Joined after the loop so a caption listed before the body is not overwritten; captions follow the body.
                     table_text = " ".join([table_text, *captions]).strip()
                     blocks.append(
                         {

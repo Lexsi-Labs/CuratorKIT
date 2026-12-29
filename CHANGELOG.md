@@ -174,8 +174,8 @@ All notable changes to CuratorKIT are documented here. The format follows
   contained. Once a window reached the end of the text, the loop still stepped forward and emitted
   the overlap again as a final short chunk.
 - A table caption that MinerU reports before the table body is no longer lost: the PDF reader
-  overwrote it when it read the body. The table text is now the body followed by its captions
-  and footnotes.
+  overwrote it when it read the body. The caption is kept, placed after the body: the table text
+  is now the body followed by its captions and footnotes.
 - `StratifiedSampler` no longer drops a row from the category that sets the output size when
   floating-point rounding put `total * fraction` just below a whole number (for example 21 rows
   at a fraction of 0.07 kept 20).
