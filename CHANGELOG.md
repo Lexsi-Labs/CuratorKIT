@@ -189,7 +189,8 @@ All notable changes to CuratorKIT are documented here. The format follows
 - A reply from a model whose chat template opens the thinking block in the prompt, so only the
   closing `</think>` appears in the text, is now stripped up to that tag when the tag ends its
   line. Before, the reasoning stayed in the response and broke JSON parsing. A tag mentioned
-  mid-line is answer text and left alone.
+  mid-line is answer text and left alone; a tag that ends a line is treated as the end of the
+  thinking block.
 - `MinHashDeduplicator` no longer collapses distinct texts shorter than the n-gram
   length (`minhash_ngram`, default 3) into one sample. They produced no n-grams, so
   every short sample got the same all-sentinel signature and was treated as a
