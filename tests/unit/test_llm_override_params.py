@@ -99,6 +99,32 @@ class TestJudgingRoleOverrides:
         assert backend2.temperature == 0.11
 
 
+class TestFlatJudgeFieldsReachRoleJudges:
+    """Flat judge_llm_* fields must reach every role judge (regression: reward judge ran at 0.1)."""
+
+    @pytest.mark.parametrize("role", JUDGING_ROLES)
+    def test_flat_temperature_zero_is_honoured(self, role):
+        cfg = _config(judge_llm_temperature=0.0)
+        backend = getattr(Curator(cfg), _BUILDER_METHOD[role])(getattr(cfg, f"{role}_llm"))
+        assert backend.temperature == 0.0
+
+    @pytest.mark.parametrize("role", JUDGING_ROLES)
+    def test_flat_max_tokens_is_honoured(self, role):
+        cfg = _config(judge_llm_max_tokens=64)
+        backend = getattr(Curator(cfg), _BUILDER_METHOD[role])(getattr(cfg, f"{role}_llm"))
+        assert backend.max_tokens == 64
+
+    @pytest.mark.parametrize("role", JUDGING_ROLES)
+    def test_judge_llm_bucket_and_role_override_beat_flat_fields(self, role):
+        cfg = _config(judge_llm_temperature=0.0, judge_llm={"temperature": 0.55})
+        backend = getattr(Curator(cfg), _BUILDER_METHOD[role])(getattr(cfg, f"{role}_llm"))
+        assert backend.temperature == 0.55
+
+        cfg2 = _config(judge_llm_temperature=0.0, **{f"{role}_llm": {"temperature": 0.11}})
+        backend2 = getattr(Curator(cfg2), _BUILDER_METHOD[role])(getattr(cfg2, f"{role}_llm"))
+        assert backend2.temperature == 0.11
+
+
 class TestGeneratorJudgeOverrides:
     def test_generator_llm_override_now_respected(self):
         cfg = _config(generator_llm={"temperature": 0.25, "max_tokens": 333})

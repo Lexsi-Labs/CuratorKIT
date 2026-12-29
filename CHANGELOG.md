@@ -168,6 +168,10 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- `judge_llm_temperature` and `judge_llm_max_tokens` now reach the hallucination, reward,
+  toxicity and GRPO-scoring judges. They were ignored there (those judges ran at their built-in
+  temperature and token limit); the `judge_llm` bucket and each role's own override still take
+  precedence.
 - A reply from a model whose chat template opens the thinking block in the prompt, so only the
   closing `</think>` appears in the text, is now stripped up to that tag when the tag ends its
   line. Before, the reasoning stayed in the response and broke JSON parsing. A tag mentioned
