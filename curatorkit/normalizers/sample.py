@@ -104,7 +104,9 @@ class StratifiedSampler(BaseNormalizer):
 
         for category, fraction in self.target_distribution.items():
             pool = groups.get(category, [])
-            target_count = math.floor(binding_total * fraction)
+            # 1e-9: (count / fraction) * fraction can land just below the integer
+            # count (e.g. 21 / 0.07 * 0.07), which would drop a row for no reason.
+            target_count = math.floor(binding_total * fraction + 1e-9)
             kept = rng.sample(pool, min(target_count, len(pool)))
             result.extend(kept)
             adjustments[category] = {

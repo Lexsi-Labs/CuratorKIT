@@ -168,6 +168,9 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- `StratifiedSampler` no longer drops a row from the category that sets the output size when
+  floating-point rounding put `total * fraction` just below a whole number (for example 21 rows
+  at a fraction of 0.07 kept 20).
 - `judge_llm_temperature` and `judge_llm_max_tokens` now reach the hallucination, reward,
   toxicity and GRPO-scoring judges. They were ignored there (those judges ran at their built-in
   temperature and token limit); the `judge_llm` bucket and each role's own override still take
