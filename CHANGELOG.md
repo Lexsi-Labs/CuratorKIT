@@ -159,6 +159,17 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- A resumed run now starts over when any setting that affects the output has changed. The
+  checkpoint check looked at only a handful of settings (dataset, split, format, `min_tokens`,
+  `max_tokens`, dedup, model and generation task), so changing a PII, toxicity, guard, cleaning, dedup-pattern,
+  prompt, temperature or per-role model setting resumed from the old results. It now covers every
+  `CuratorConfig` field except where files go (`output_dir`, `checkpoint_dir`), checkpoint
+  tuning (`enable_checkpoint`, `checkpoint_batch_size`), the run name, the export layout
+  (`export_formats`, `output_split*`, `write_hf_readme`), how the run executes (concurrency,
+  timeouts, retries, devices and batch sizes, so lowering a worker count after a rate limit
+  still resumes) and credentials. Behaviour note: because the hash definition changed, a
+  checkpoint written by 0.1.31 or earlier no longer matches, so the first run after upgrading starts from scratch. `pipeline_config_hash` in `manifest.json`
+  uses the same hash, so it changes too.
 - Resuming a run with a GRPO, evol-instruct, multi-turn, preference or adversarial generator called the model again for every sample; the finished generation stage is now saved, so a resume skips it.
 - Resuming from a checkpoint no longer duplicates samples when a run stopped between writing a
   batch and saving the manifest, or when batches from a run with a different config were left

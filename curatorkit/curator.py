@@ -25,7 +25,7 @@ import hashlib
 import json
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +115,54 @@ _ROLE_DEFAULT_LLM_PARAMS: dict[str, dict[str, float | int | None]] = {
     "probe": {"temperature": None, "max_tokens": 512},
     "refiner": {"temperature": 0.4, "max_tokens": 512},
 }
+
+
+# CuratorConfig fields left out of Curator._config_hash(): they change where files go,
+# how the run is executed (workers, devices, batch sizes, timeouts, retries), the
+# checkpoint tuning, the run name, the export layout (exporters run after the
+# checkpointed stages) or the credentials, but not what a stage produces. Everything
+# else is hashed, so a field added later invalidates old checkpoints until listed here.
+_CONFIG_HASH_SKIP = frozenset(
+    {
+        "output_dir",
+        "checkpoint_dir",
+        "enable_checkpoint",
+        "checkpoint_batch_size",
+        "name",
+        "write_hf_readme",
+        "export_formats",
+        "output_split",
+        "output_split_seed",
+        "output_split_group",
+        "output_split_near_dup_threshold",
+        "llm_concurrency",
+        "generation_concurrency",
+        "judge_concurrency",
+        "llm_timeout",
+        "judge_llm_timeout",
+        "llm_max_retries",
+        "judge_llm_max_retries",
+        "llm_retry_after_max",
+        "embedding_device",
+        "embedding_batch_size",
+        "toxicity_device",
+        "guard_device",
+        "guard_batch_size",
+        "hf_token",
+        "llm_api_key",
+    }
+)
+# The same, inside an LLMOverride.
+_OVERRIDE_HASH_SKIP = frozenset({"api_key", "concurrency", "timeout", "max_retries"})
+
+
+def _hash_default(value: Any) -> Any:
+    """json.dumps fallback for Curator._config_hash(); stable across processes."""
+    if isinstance(value, LLMOverride):
+        return {k: v for k, v in asdict(value).items() if k not in _OVERRIDE_HASH_SKIP}
+    if callable(value):  # not repr(): it holds a memory address that changes every run
+        return f"{getattr(value, '__module__', '')}.{getattr(value, '__qualname__', type(value).__name__)}"
+    return str(value)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1842,17 +1890,14 @@ class Curator:
         )
 
     def _config_hash(self) -> str:
+        """Hash of every setting that can change what a run produces.
+
+        Checkpoints are only reused when this matches, so it covers the whole
+        config except ``_CONFIG_HASH_SKIP``: a setting added later invalidates
+        old checkpoints rather than silently reusing them.
+        """
         cfg = self.config
-        payload = {
-            "dataset": cfg.dataset,
-            "split": cfg.split,
-            "format": cfg.format,
-            "min_tokens": cfg.min_tokens,
-            "max_tokens": cfg.max_tokens,
-            "dedup": cfg.dedup,
-            "llm_model": cfg.llm_model,
-            "generation_task": cfg.generation_task,
-        }
+        payload = {f.name: getattr(cfg, f.name) for f in fields(cfg) if f.name not in _CONFIG_HASH_SKIP}
         return hashlib.sha256(
-            json.dumps(payload, sort_keys=True, default=str).encode()
+            json.dumps(payload, sort_keys=True, default=_hash_default).encode()
         ).hexdigest()[:16]
