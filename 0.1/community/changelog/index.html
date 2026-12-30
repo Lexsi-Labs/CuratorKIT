@@ -1418,6 +1418,17 @@ PyPI page, not a heading here.</p>
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>A resumed run now starts over when any setting that affects the output has changed. The
+  checkpoint check looked at only a handful of settings (dataset, split, format, <code>min_tokens</code>,
+  <code>max_tokens</code>, dedup, model and generation task), so changing a PII, toxicity, guard, cleaning, dedup-pattern,
+  prompt, temperature or per-role model setting resumed from the old results. It now covers every
+  <code>CuratorConfig</code> field except where files go (<code>output_dir</code>, <code>checkpoint_dir</code>), checkpoint
+  tuning (<code>enable_checkpoint</code>, <code>checkpoint_batch_size</code>), the run name, the export layout
+  (<code>export_formats</code>, <code>output_split*</code>, <code>write_hf_readme</code>), how the run executes (concurrency,
+  timeouts, retries, devices and batch sizes, so lowering a worker count after a rate limit
+  still resumes) and credentials. Behaviour note: because the hash definition changed, a
+  checkpoint written by 0.1.31 or earlier no longer matches, so the first run after upgrading starts from scratch. <code>pipeline_config_hash</code> in <code>manifest.json</code>
+  uses the same hash, so it changes too.</li>
 <li>Resuming a run with a GRPO, evol-instruct, multi-turn, preference or adversarial generator called the model again for every sample; the finished generation stage is now saved, so a resume skips it.</li>
 <li>Resuming from a checkpoint no longer duplicates samples when a run stopped between writing a
   batch and saving the manifest, or when batches from a run with a different config were left

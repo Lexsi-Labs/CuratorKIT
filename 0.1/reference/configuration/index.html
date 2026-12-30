@@ -842,6 +842,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#checkpoints-and-resuming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checkpoints and resuming
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#resampling" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1399,6 +1410,17 @@
     <span class="md-ellipsis">
       
         Misc
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checkpoints-and-resuming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checkpoints and resuming
       
     </span>
   </a>
@@ -2113,6 +2135,56 @@ for full usage examples.</p>
 </tr>
 </tbody>
 </table>
+<hr />
+<h2 id="checkpoints-and-resuming">Checkpoints and resuming<a class="headerlink" href="#checkpoints-and-resuming" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enable_checkpoint</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+<td>Save each finished stage and each batch of generated samples, so a run that stopped can resume instead of starting again.</td>
+</tr>
+<tr>
+<td><code>checkpoint_dir</code></td>
+<td><code>str \| None</code></td>
+<td><code>None</code></td>
+<td>Where checkpoint files go. <code>None</code> uses <code>{output_dir}/.checkpoints</code>.</td>
+</tr>
+<tr>
+<td><code>checkpoint_batch_size</code></td>
+<td><code>int</code></td>
+<td><code>256</code></td>
+<td>Samples per saved generation batch. At most one batch is redone after a crash.</td>
+</tr>
+</tbody>
+</table>
+<p>A checkpoint is reused only when the config is the same. CuratorKIT hashes every <code>CuratorConfig</code> field
+except the ones that only say where files go, how the run executes or how it signs in:</p>
+<ul>
+<li>paths and naming: <code>output_dir</code>, <code>checkpoint_dir</code>, <code>name</code></li>
+<li>checkpoint tuning: <code>enable_checkpoint</code>, <code>checkpoint_batch_size</code></li>
+<li>export layout (exporters run after the checkpointed stages): <code>export_formats</code>, <code>write_hf_readme</code>,
+  <code>output_split</code>, <code>output_split_seed</code>, <code>output_split_group</code>, <code>output_split_near_dup_threshold</code></li>
+<li>execution: <code>llm_concurrency</code>, <code>generation_concurrency</code>, <code>judge_concurrency</code>, <code>llm_timeout</code>,
+  <code>judge_llm_timeout</code>, <code>llm_max_retries</code>, <code>judge_llm_max_retries</code>, <code>llm_retry_after_max</code>,
+  <code>embedding_device</code>, <code>toxicity_device</code>, <code>guard_device</code>, <code>embedding_batch_size</code>, <code>guard_batch_size</code></li>
+<li>credentials: <code>hf_token</code>, <code>llm_api_key</code></li>
+</ul>
+<p>In an <code>LLMOverride</code>, <code>api_key</code>, <code>concurrency</code>, <code>timeout</code> and <code>max_retries</code> are skipped the same way.
+Change any other setting, including a PII, toxicity or guard option, a prompt template, <code>llm_api_base</code>
+or a per-role model, and the next run ignores the old checkpoint and starts again. The hash covers a
+<code>preprocessing_fn</code> by its name, not its code, so delete the checkpoint directory after editing the body
+of that function. A checkpoint written before this hash covered the whole config (0.1.31 and earlier)
+does not match, so the first run after upgrading starts again.</p>
 <hr />
 <h2 id="resampling">Resampling<a class="headerlink" href="#resampling" title="Permanent link">&para;</a></h2>
 <table>
