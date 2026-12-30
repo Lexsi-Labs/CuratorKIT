@@ -142,6 +142,35 @@ for full usage examples.
 
 ---
 
+## Checkpoints and resuming
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `enable_checkpoint` | `bool` | `False` | Save each finished stage and each batch of generated samples, so a run that stopped can resume instead of starting again. |
+| `checkpoint_dir` | `str \| None` | `None` | Where checkpoint files go. `None` uses `{output_dir}/.checkpoints`. |
+| `checkpoint_batch_size` | `int` | `256` | Samples per saved generation batch. At most one batch is redone after a crash. |
+
+A checkpoint is reused only when the config is the same. CuratorKIT hashes every `CuratorConfig` field
+except the ones that only say where files go, how the run executes or how it signs in:
+
+- paths and naming: `output_dir`, `checkpoint_dir`, `name`
+- checkpoint tuning: `enable_checkpoint`, `checkpoint_batch_size`
+- export layout (exporters run after the checkpointed stages): `export_formats`, `write_hf_readme`,
+  `output_split`, `output_split_seed`, `output_split_group`, `output_split_near_dup_threshold`
+- execution: `llm_concurrency`, `generation_concurrency`, `judge_concurrency`, `llm_timeout`,
+  `judge_llm_timeout`, `llm_max_retries`, `judge_llm_max_retries`, `llm_retry_after_max`,
+  `embedding_device`, `toxicity_device`, `guard_device`, `embedding_batch_size`, `guard_batch_size`
+- credentials: `hf_token`, `llm_api_key`
+
+In an `LLMOverride`, `api_key`, `concurrency`, `timeout` and `max_retries` are skipped the same way.
+Change any other setting, including a PII, toxicity or guard option, a prompt template, `llm_api_base`
+or a per-role model, and the next run ignores the old checkpoint and starts again. The hash covers a
+`preprocessing_fn` by its name, not its code, so delete the checkpoint directory after editing the body
+of that function. A checkpoint written before this hash covered the whole config (0.1.31 and earlier)
+does not match, so the first run after upgrading starts again.
+
+---
+
 ## Resampling
 
 | Parameter | Type | Default | Description |
