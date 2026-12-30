@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -57,7 +57,7 @@
     
       <link rel="stylesheet" href="../../assets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -905,17 +905,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#fixed_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fixed
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -945,7 +934,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_2" class="md-nav__link">
+  <a href="#fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1142,17 +1131,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#fixed_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fixed
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1182,7 +1160,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_2" class="md-nav__link">
+  <a href="#fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1291,6 +1269,9 @@
 <li>The GRPO gold answer (<code>reference</code> in the export) is now scrubbed by the PII, secret and
   toxicity steps like the other GRPO text.</li>
 <li>The toxicity gate scores a sample's <code>input</code> field. The exporters append it to the user turn, so it was exported without being checked.</li>
+<li><code>SecretsGate</code> and <code>PIIPseudonymizer</code> scan the <code>input</code> field of <code>source_chunk</code> samples,
+  where corpus chunks are stored, as well as <code>output</code>; a secret or PII in a source chunk
+  was exported without being checked.</li>
 </ul>
 <blockquote>
 <p><strong>On the version numbers below.</strong> <code>curatorkit.__version__</code> and <code>CITATION.cff</code>
@@ -1437,6 +1418,42 @@ PyPI page, not a heading here.</p>
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>Resuming a run with a GRPO, evol-instruct, multi-turn, preference or adversarial generator called the model again for every sample; the finished generation stage is now saved, so a resume skips it.</li>
+<li>Resuming from a checkpoint no longer duplicates samples when a run stopped between writing a
+  batch and saving the manifest, or when batches from a run with a different config were left
+  in the checkpoint directory.</li>
+<li>Resuming now fails with a clear error if committed checkpoint data is missing, instead of
+  silently skipping those inputs.</li>
+<li>Saving a checkpoint no longer fails on Windows, where the second manifest save raised
+  <code>FileExistsError</code>. Checkpoint files are now read and written as UTF-8; a stage file saved earlier
+  under a non-UTF-8 locale cannot be read.</li>
+<li><code>OllamaBackend</code> reported an HTTP error from a running server (404 for an unknown model, 500,
+  and so on) as "Could not connect to Ollama ... Is Ollama running?". It now raises an error
+  with the status and the server's message; a refused connection still gives the connection
+  message.</li>
+<li><code>fixed</code> PDF chunking no longer ends with a chunk made only of words the previous chunk already
+  contained. Once a window reached the end of the text, the loop still stepped forward and emitted
+  the overlap again as a final short chunk.</li>
+<li>A table caption that MinerU reports before the table body is no longer lost: the PDF reader
+  overwrote it when it read the body. The caption is kept, placed after the body: the table text
+  is now the body followed by its captions and footnotes.</li>
+<li><code>StratifiedSampler</code> no longer drops a row from the category that sets the output size when
+  floating-point rounding put <code>total * fraction</code> just below a whole number (for example 21 rows
+  at a fraction of 0.07 kept 20).</li>
+<li><code>judge_llm_temperature</code> and <code>judge_llm_max_tokens</code> now reach the hallucination, reward,
+  toxicity and GRPO-scoring judges. They were ignored there (those judges ran at their built-in
+  temperature and token limit); the <code>judge_llm</code> bucket and each role's own override still take
+  precedence. A flat value equal to its default (0.1, 512) counts as unset, so each judge keeps
+  its own default.</li>
+<li>A reply from a model whose chat template opens the thinking block in the prompt, so only the
+  closing <code>&lt;/think&gt;</code> appears in the text, is now stripped up to that tag when the tag ends its
+  line. Before, the reasoning stayed in the response and broke JSON parsing. A tag mentioned
+  mid-line is answer text and left alone; a tag that ends a line is treated as the end of the
+  thinking block.</li>
+<li><code>MinHashDeduplicator</code> no longer collapses distinct texts shorter than the n-gram
+  length (<code>minhash_ngram</code>, default 3) into one sample. They produced no n-grams, so
+  every short sample got the same all-sentinel signature and was treated as a
+  duplicate of the first; non-empty short texts now fall back to a whole-text n-gram.</li>
 <li><code>ToxicityGate</code> passed text Detoxify cannot read (Korean, Chinese and other scripts the chosen
   model was not trained on) as clean, because the classifier gives it a low score. Such a pass now
   lists the fields under <code>unscreened_fields</code> in its provenance and the run logs a warning with the
@@ -1527,8 +1544,7 @@ PyPI page, not a heading here.</p>
   generation failed for a sample (empty completion, or corpus-mode parse/incomplete failure). The
   rejection path built <code>RejectedSample(**sample.model_dump(), ..., metadata={...})</code>, but
   <code>sample.model_dump()</code> already includes <code>metadata</code>, so the explicit <code>metadata=</code> kwarg collided
-  with it and raised <code>TypeError: RejectedSample() got multiple values for keyword argument
-  'metadata'</code> — surfacing as a hard curation failure rather than a rejected-sample entry. Fixed by
+  with it and raised <code>TypeError: RejectedSample() got multiple values for keyword argument 'metadata'</code> — surfacing as a hard curation failure rather than a rejected-sample entry. Fixed by
   excluding <code>metadata</code> from the <code>model_dump()</code> call (<code>exclude={"metadata"}</code>), matching the pattern
   already used elsewhere in the codebase for this exact reason.</li>
 <li><code>AdversarialPreferenceTask</code>'s naive (non-adversarial) rejected-answer path just re-asked the
@@ -1616,9 +1632,6 @@ PyPI page, not a heading here.</p>
   in <code>PreferenceGenerationTask</code>). <code>qa_prompt_template</code>, <code>preference_prompt_template</code>,
   <code>evol_prompt_template</code>, <code>multiturn_prompt_template</code> (<code>single_call</code>), and the adversarial
   templates were already always honored regardless of context and needed no change.</li>
-</ul>
-<h3 id="fixed_1">Fixed<a class="headerlink" href="#fixed_1" title="Permanent link">&para;</a></h3>
-<ul>
 <li>With MinHash deduplication, <code>dedup_stats</code> in the manifest and dataset card now includes the exact duplicates
   removed before it. It reported only the near-duplicate pass.</li>
 </ul>
@@ -1639,7 +1652,7 @@ PyPI page, not a heading here.</p>
   docs build), docs deployment, and PyPI publishing workflows.</li>
 <li><code>py.typed</code> marker: the package ships its type annotations (PEP 561).</li>
 </ul>
-<h3 id="fixed_2">Fixed<a class="headerlink" href="#fixed_2" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_1">Fixed<a class="headerlink" href="#fixed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Async event-loop handling in notebooks/Jupyter; missing exporter imports in split exports.</li>
 </ul>
