@@ -129,6 +129,30 @@ class TestMinHashDeduplicator:
         notes = result[0].provenance_chain[-1].notes
         assert notes["minhash_threshold"] == 0.85
 
+    def test_distinct_short_texts_are_not_duplicates(self):
+        samples = [
+            DataSample(source_uri="t://", instruction="Hi", output=""),
+            DataSample(source_uri="t://", instruction="No", output=""),
+            DataSample(source_uri="t://", instruction="Ok", output=""),
+        ]
+        result = MinHashDeduplicator(threshold=0.85).run(samples)
+        assert [s.instruction for s in result] == ["Hi", "No", "Ok"]
+
+    def test_identical_short_texts_still_dedup(self):
+        samples = [
+            DataSample(source_uri="t://", instruction="Hi", output=""),
+            DataSample(source_uri="t://", instruction="Hi", output=""),
+        ]
+        result = MinHashDeduplicator(threshold=0.85).run(samples)
+        assert len(result) == 1
+
+    def test_texts_just_below_and_at_ngram_length_are_kept(self):
+        # Default ngram is 3: "ab" and "ac" have no 3-gram, "abc" has exactly one.
+        texts = ("ab", "ac", "abc", "abd", "abcd")
+        samples = [DataSample(source_uri="t://", instruction=t, output="") for t in texts]
+        result = MinHashDeduplicator(threshold=0.85).run(samples)
+        assert [s.instruction for s in result] == list(texts)
+
 
 class TestConversationalDedupText:
     """conversational samples store only the first exchange in

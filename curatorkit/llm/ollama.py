@@ -98,6 +98,16 @@ class OllamaBackend(BaseLLM):
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            # The server answered with a status (404 unknown model, 500, ...): it is
+            # running, so do not report a connection failure.
+            try:
+                detail = e.read().decode("utf-8", "replace")[:300]
+            except Exception:
+                detail = ""
+            raise RuntimeError(
+                f"Ollama at {self.base_url} answered HTTP {e.code} {e.reason}: {detail}"
+            ) from e
         except urllib.error.URLError as e:
             raise ConnectionError(
                 f"Could not connect to Ollama at {self.base_url}. Is Ollama running? Error: {e}"

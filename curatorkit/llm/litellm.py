@@ -26,6 +26,18 @@ from curatorkit.llm.base import BaseLLM, LLMResponse
 # Captures the content inside <think>...</think> so we can fall back to it
 # when the model puts its answer entirely inside the thinking block.
 _THINK_RE = re.compile(r"<think>(.*?)</think>\s*", re.DOTALL)
+# A reply that starts inside the thinking block: the chat template opened
+# <think> in the prompt, so only the closing tag is in the text (seen with
+# LFM2.5). Everything up to that tag is thinking.
+# Rule: this applies only to the first </think>, with no <think> before it,
+# and only when the tag ends its line (a newline or the end of the reply
+# follows it). A tag mentioned mid-line, e.g. inside a JSON string or a
+# sentence, is answer text and the reply is kept unchanged.
+# This is a text heuristic: a mention of the tag that ends its own line is still
+# stripped.
+_THINK_CLOSE_ONLY_RE = re.compile(
+    r"\A((?:(?!<think>|</think>).)*)</think>[ \t\r]*(?:\n|\Z)\s*", re.DOTALL
+)
 
 
 def _ensure_litellm() -> Any:
@@ -214,8 +226,9 @@ class LiteLLMBackend(BaseLLM):
         fallback scores.  When that happens, we use the thinking content itself
         as the response — it is model-agnostic and requires no prompt changes.
         """
-        m = _THINK_RE.search(text)
-        clean = _THINK_RE.sub("", text, count=1).lstrip()
+        pattern = _THINK_CLOSE_ONLY_RE if _THINK_CLOSE_ONLY_RE.match(text) else _THINK_RE
+        m = pattern.search(text)
+        clean = pattern.sub("", text, count=1).lstrip()
 
         if m and not self._thinking_warned:
             warnings.warn(

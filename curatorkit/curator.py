@@ -1431,8 +1431,8 @@ class Curator:
     def _build_role_judge_backend(self, role_llm: LLMOverride, role: str):
         """Build a backend for one of the judging-routed second-class roles.
 
-        3-tier cascade: role_llm → judge_llm → role-specific historical
-        default (temperature/max_tokens) or the judge bucket (everything else).
+        Cascade: role_llm → judge_llm → flat judge_llm_* fields → for
+        temperature/max_tokens, the role-specific historical default.
         `role` must be a key of _ROLE_DEFAULT_LLM_PARAMS ("hallucination",
         "reward", "toxicity", "grpo_scoring").
         """
@@ -1441,10 +1441,19 @@ class Curator:
         j = cfg.judge_llm
         defaults = _ROLE_DEFAULT_LLM_PARAMS[role]
         pick = self._pick
+
+        def flat(name: str):
+            # The flat fields have non-None defaults, so "set" means "differs from the
+            # dataclass default". An explicit value equal to the default (for example
+            # judge_llm_max_tokens=512) still yields the role default; make the flat
+            # defaults None if that ever matters.
+            value = getattr(cfg, name)
+            return None if value == CuratorConfig.__dataclass_fields__[name].default else value
+
         return self._make_backend(
             resolved,
-            temperature=pick(role_llm.temperature, j.temperature, defaults["temperature"]),
-            max_tokens=pick(role_llm.max_tokens, j.max_tokens, defaults["max_tokens"]),
+            temperature=pick(role_llm.temperature, j.temperature, flat("judge_llm_temperature"), defaults["temperature"]),
+            max_tokens=pick(role_llm.max_tokens, j.max_tokens, flat("judge_llm_max_tokens"), defaults["max_tokens"]),
             timeout=pick(role_llm.timeout, j.timeout, cfg.judge_llm_timeout),
             max_retries=pick(role_llm.max_retries, j.max_retries, cfg.judge_llm_max_retries),
             drop_params=pick(role_llm.drop_params, j.drop_params, cfg.llm_drop_params),

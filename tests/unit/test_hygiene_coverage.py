@@ -370,3 +370,35 @@ def test_toxicity_device_is_a_yaml_and_curator_config_key():
     steps = Curator(CuratorConfig(dataset="d.jsonl", toxicity_gate=True, toxicity_device="cpu"))._build_steps(
         include_exporters=False)
     assert next(s for s in steps if isinstance(s, ToxicityGate)).device == "cpu"
+
+
+# --- source_chunk samples store their text in `input` ---------------------------------------
+
+def test_secret_in_a_source_chunk_input_is_rejected():
+    pytest.importorskip("detect_secrets")
+    sample = DataSample(
+        source_uri="x",
+        input=f"chunk with key {AWS}",
+        task_type="source_chunk",
+    )
+    passed, rejected = SecretsGate().run([sample])
+    assert not passed and len(rejected) == 1
+    assert "secret_detected" in rejected[0].rejection_reason
+    assert "input" in rejected[0].provenance_chain[-1].notes["fields_scanned"]
+
+
+def test_pii_in_a_source_chunk_input_is_pseudonymized():
+    step = PIIPseudonymizer()
+    step._load = lambda: (None, None)
+    step._pseudonymize = lambda text, em, an, fk: (
+        text.replace("Alice", "Zed"),
+        {"PERSON": 1} if "Alice" in text else {},
+    )
+    sample = DataSample(
+        source_uri="x",
+        input="Alice wrote this chunk",
+        task_type="source_chunk",
+    )
+    out = step.run([sample])[0]
+    assert out.input == "Zed wrote this chunk"
+    assert "input" in out.provenance_chain[-1].notes["fields_processed"]

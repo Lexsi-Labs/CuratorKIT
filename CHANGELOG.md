@@ -14,6 +14,9 @@ All notable changes to CuratorKIT are documented here. The format follows
 - The GRPO gold answer (`reference` in the export) is now scrubbed by the PII, secret and
   toxicity steps like the other GRPO text.
 - The toxicity gate scores a sample's `input` field. The exporters append it to the user turn, so it was exported without being checked.
+- `SecretsGate` and `PIIPseudonymizer` scan the `input` field of `source_chunk` samples,
+  where corpus chunks are stored, as well as `output`; a secret or PII in a source chunk
+  was exported without being checked.
 
 > **On the version numbers below.** `curatorkit.__version__` and `CITATION.cff`
 > both declare **0.1.21**, the version the release pipeline publishes next; the
@@ -156,6 +159,42 @@ All notable changes to CuratorKIT are documented here. The format follows
   of exporting seed prompts before `GRPORolloutTask` has run.
 
 ### Fixed
+- Resuming a run with a GRPO, evol-instruct, multi-turn, preference or adversarial generator called the model again for every sample; the finished generation stage is now saved, so a resume skips it.
+- Resuming from a checkpoint no longer duplicates samples when a run stopped between writing a
+  batch and saving the manifest, or when batches from a run with a different config were left
+  in the checkpoint directory.
+- Resuming now fails with a clear error if committed checkpoint data is missing, instead of
+  silently skipping those inputs.
+- Saving a checkpoint no longer fails on Windows, where the second manifest save raised
+  `FileExistsError`. Checkpoint files are now read and written as UTF-8; a stage file saved earlier
+  under a non-UTF-8 locale cannot be read.
+- `OllamaBackend` reported an HTTP error from a running server (404 for an unknown model, 500,
+  and so on) as "Could not connect to Ollama ... Is Ollama running?". It now raises an error
+  with the status and the server's message; a refused connection still gives the connection
+  message.
+- `fixed` PDF chunking no longer ends with a chunk made only of words the previous chunk already
+  contained. Once a window reached the end of the text, the loop still stepped forward and emitted
+  the overlap again as a final short chunk.
+- A table caption that MinerU reports before the table body is no longer lost: the PDF reader
+  overwrote it when it read the body. The caption is kept, placed after the body: the table text
+  is now the body followed by its captions and footnotes.
+- `StratifiedSampler` no longer drops a row from the category that sets the output size when
+  floating-point rounding put `total * fraction` just below a whole number (for example 21 rows
+  at a fraction of 0.07 kept 20).
+- `judge_llm_temperature` and `judge_llm_max_tokens` now reach the hallucination, reward,
+  toxicity and GRPO-scoring judges. They were ignored there (those judges ran at their built-in
+  temperature and token limit); the `judge_llm` bucket and each role's own override still take
+  precedence. A flat value equal to its default (0.1, 512) counts as unset, so each judge keeps
+  its own default.
+- A reply from a model whose chat template opens the thinking block in the prompt, so only the
+  closing `</think>` appears in the text, is now stripped up to that tag when the tag ends its
+  line. Before, the reasoning stayed in the response and broke JSON parsing. A tag mentioned
+  mid-line is answer text and left alone; a tag that ends a line is treated as the end of the
+  thinking block.
+- `MinHashDeduplicator` no longer collapses distinct texts shorter than the n-gram
+  length (`minhash_ngram`, default 3) into one sample. They produced no n-grams, so
+  every short sample got the same all-sentinel signature and was treated as a
+  duplicate of the first; non-empty short texts now fall back to a whole-text n-gram.
 - `ToxicityGate` passed text Detoxify cannot read (Korean, Chinese and other scripts the chosen
   model was not trained on) as clean, because the classifier gives it a low score. Such a pass now
   lists the fields under `unscreened_fields` in its provenance and the run logs a warning with the
@@ -335,9 +374,6 @@ All notable changes to CuratorKIT are documented here. The format follows
   in `PreferenceGenerationTask`). `qa_prompt_template`, `preference_prompt_template`,
   `evol_prompt_template`, `multiturn_prompt_template` (`single_call`), and the adversarial
   templates were already always honored regardless of context and needed no change.
-
-### Fixed
-
 - With MinHash deduplication, `dedup_stats` in the manifest and dataset card now includes the exact duplicates
   removed before it. It reported only the near-duplicate pass.
 

@@ -233,6 +233,8 @@ class PDFChunker:
         while i < len(all_tokens):
             window = all_tokens[i : i + self.max_tokens]
             chunks.append({"text": " ".join(window), "page": 1, "heading": None})
+            if i + self.max_tokens >= len(all_tokens):
+                break  # this window reached the end; the next would repeat words already chunked
             i += stride
 
         return chunks
@@ -607,6 +609,7 @@ class PDFReader(BaseReader):
                 elif btype == BlockType.TABLE:
                     table_text = ""
                     table_html = ""
+                    captions: list[str] = []
                     bbox = para_block.get("bbox", [])
                     for sub in para_block.get("blocks", []):
                         if sub.get("type") == BlockType.TABLE_BODY:
@@ -618,7 +621,9 @@ class PDFReader(BaseReader):
                         elif sub.get("type") in (BlockType.TABLE_CAPTION, BlockType.TABLE_FOOTNOTE):
                             caption = merge_para_with_text(sub).strip()
                             if caption:
-                                table_text = (table_text + " " + caption).strip()
+                                captions.append(caption)
+                    # Joined after the loop so a caption listed before the body is not overwritten; captions follow the body.
+                    table_text = " ".join([table_text, *captions]).strip()
                     blocks.append(
                         {
                             "type": "table",
