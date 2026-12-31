@@ -1,5 +1,5 @@
 """
-Shared LLM-judge score parsing for HallucinationGate and RewardGate.
+Shared LLM-judge score parsing for HallucinationGate, RewardGate, and FidelityGate.
 
 Both gates ask an LLM judge to return JSON containing a specific top-level
 numeric key (`grounding_score`, `overall_score`) and parse that key directly

@@ -232,6 +232,7 @@ All readers accept:
 | `schema` | `min_tokens`, `max_tokens`, `required_fields`, `enforce_task_types` |
 | `hallucination` | `hallucination_threshold` (0.0–1.0), `hallucination_llm_model` |
 | `reward` | `reward_threshold`, `reward_dimensions`, `reward_llm_model` |
+| `fidelity` | `fidelity_threshold`, `fidelity_mode`, `fidelity_source_field`, `fidelity_back_translation_field` |
 | `diversity` | `similarity_threshold`, `embedding_model`, `embedding_device` |
 
 ### Normalizer types
